@@ -75,3 +75,23 @@ export function restoreMarkdown(text: string, entities: MessageEntity[] = []): s
   }
   return result + text.slice(done);
 }
+
+const CODE = /(^ {0,3}(`{3,}|~{3,})[^\n]*\n[\s\S]*?(?:^ {0,3}\2[`~]*[ \t]*$|$(?![\s\S]))|(?<!`)(`+)(?!`)[\s\S]*?(?<!`)\3(?!`))/gm;
+const IMAGE = /!\[([^\]\n]*)\]\(\s*<?((?!tg:)(?:[^\s()<>]|\([^\s()]*\))+)>?(?:\s+(?:"([^"\n]*)"|'([^'\n]*)'))?\s*\)/g;
+const LINKED_IMAGE = new RegExp(`\\[\\s*${IMAGE.source}\\s*\\](?=\\()`, "g");
+
+/** Images as links, for when Telegram cannot load one: it would refuse the whole message. Code is left as written. */
+export function imagesToLinks(markdown: string): string {
+  const convert = (s: string) =>
+    s
+      // an image that is already a link keeps the link's address
+      .replace(LINKED_IMAGE, (_, alt, _url, t1, t2) => `[🖼 ${alt || t1 || t2 || "image"}]`)
+      .replace(IMAGE, (_, alt, url, t1, t2) => `[🖼 ${alt || t1 || t2 || "image"}](${url})`);
+  let result = "";
+  let done = 0;
+  for (const code of markdown.matchAll(CODE)) {
+    result += convert(markdown.slice(done, code.index)) + code[0];
+    done = code.index + code[0].length;
+  }
+  return result + convert(markdown.slice(done));
+}

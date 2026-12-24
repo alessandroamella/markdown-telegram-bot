@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import type { MessageEntity } from "grammy/types";
-import { restoreMarkdown } from "./markdown";
+import { imagesToLinks, restoreMarkdown } from "./markdown";
 
 const entity = (type: string, offset: number, length: number, extra = {}) => ({ type, offset, length, ...extra }) as MessageEntity;
 
@@ -31,4 +31,12 @@ test("code blocks get their own lines and a long enough fence", () => {
 
 test("links", () => {
   expect(restoreMarkdown("go t.me", [entity("text_link", 0, 2, { url: "https://x.y/(a)" }), entity("url", 3, 4)])).toBe("[go](https://x.y/%28a%29) t.me");
+});
+
+test("images become links, except in code and custom emoji", () => {
+  expect(imagesToLinks('![a](https://x.y/a_(1).png "T") ![](b.png)')).toBe("[🖼 a](https://x.y/a_(1).png) [🖼 image](b.png)");
+  expect(imagesToLinks("[![build](https://x.y/b.svg)](https://x.y)")).toBe("[🖼 build](https://x.y)");
+  const kept = "`![a](b)`\n```md\n![a](b)\n```\n![x](tg://emoji?id=1)";
+  expect(imagesToLinks(kept)).toBe(kept);
+  expect(imagesToLinks("```\n![a](b)\n```\n![a](b)")).toBe("```\n![a](b)\n```\n[🖼 a](b)");
 });

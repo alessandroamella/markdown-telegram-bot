@@ -1,6 +1,6 @@
 import { autoRetry } from "@grammyjs/auto-retry";
 import { Bot, GrammyError } from "grammy";
-import { restoreMarkdown } from "./markdown";
+import { imagesToLinks, restoreMarkdown } from "./markdown";
 
 const HELP = `# Markdown Formatter Bot
 
@@ -24,6 +24,9 @@ Also:
 - \`$$...$$\` formulas and \`<details>\` blocks
 `;
 
+/** Telegram refused the content (e.g. more than 20 table columns). */
+const isRefused = (e: unknown): e is GrammyError => e instanceof GrammyError && e.error_code === 400;
+
 export function createBot(token: string, whitelist: ReadonlySet<number>, client?: { apiRoot: string }) {
   const bot = new Bot(token, { client });
   bot.api.config.use(autoRetry({ maxRetryAttempts: 3, maxDelaySeconds: 60 }));
@@ -38,11 +41,17 @@ export function createBot(token: string, whitelist: ReadonlySet<number>, client?
   bot.on("message:text", async (ctx) => {
     const { text, entities, message_id } = ctx.message;
     if (entities?.some((e) => e.type === "bot_command" && e.offset === 0)) return;
+    const markdown = restoreMarkdown(text, entities);
+    const withoutImages = imagesToLinks(markdown);
     try {
-      await ctx.replyWithRichMessage({ markdown: restoreMarkdown(text, entities) });
+      await ctx.replyWithRichMessage({ markdown }).catch((e) => {
+        // one image Telegram cannot load is enough for it to refuse the message
+        if (!isRefused(e) || withoutImages === markdown) throw e;
+        console.log(`${e.description}: trying again with links instead of images`);
+        return ctx.replyWithRichMessage({ markdown: withoutImages });
+      });
     } catch (e) {
-      // 400: Telegram refused this Markdown (e.g. more than 20 table columns, an image it cannot load)
-      if (!(e instanceof GrammyError && e.error_code === 400)) throw e;
+      if (!isRefused(e)) throw e;
       console.error(e.description);
       await ctx.reply(`❌ Telegram couldn't format this message: ${e.description}`, { reply_parameters: { message_id } });
     }

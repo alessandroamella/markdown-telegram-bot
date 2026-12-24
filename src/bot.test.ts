@@ -49,3 +49,9 @@ test("/help answers, unknown commands do not", async () => {
   await send(7, "/nope", [{ type: "bot_command", offset: 0, length: 5 }]);
   expect(calls.map((c) => c.method)).toEqual(["sendRichMessage"]);
 });
+
+test("a refused image is sent again as a link", async () => {
+  refuse = true;
+  await send(7, "![a](https://x.y/a.png)");
+  expect(calls.map((c) => c.body.rich_message?.markdown)).toEqual(["![a](https://x.y/a.png)", "[🖼 a](https://x.y/a.png)", undefined]);
+});
